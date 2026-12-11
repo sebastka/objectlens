@@ -623,20 +623,30 @@ export class Kopia {
 
   /** Where the working password came from, and what the user should know about it. */
   private passwordInfo(r: Repo): { source: KopiaPasswordSource | null; warning: string | null } {
-    if (this.typed.has(r.key)) return { source: 'ui', warning: null };
+    const typed = this.typed.get(r.key);
     const known = this.chosen.get(r.key);
-    if (!known) return { source: null, warning: null };
-    const rejectedEnv = known.rejected.includes('velero-env')
-      ? ` S3_${r.conn.n}_VELERO_PASSWORD was tried first and does not open it.`
-      : '';
+    const source = typed !== undefined ? 'ui' : known ? known.candidate.source : null;
+    const password = typed ?? known?.candidate.value;
+    // Velero's default is public: warn whichever way it was given (built in, configured or typed).
+    if (source === null || password !== VELERO_DEFAULT_PASSWORD) return { source, warning: null };
+    const how = {
+      'velero-default': "Opened with Velero's built-in default password",
+      'velero-env': `S3_${r.conn.n}_VELERO_PASSWORD is Velero's built-in default password`,
+      env: `S3_${r.conn.n}_KOPIA_PASSWORD is Velero's built-in default password`,
+      ui: "The password typed is Velero's built-in default password",
+    }[source];
+    const fix = this.veleroRepos.has(r.key)
+      ? 'Give Velero a password of its own (secret velero-repo-credentials) and change it on existing repositories.'
+      : 'Change the repository password (kopia repository change-password).';
+    const rejectedEnv =
+      source === 'velero-default' && known?.rejected.includes('velero-env')
+        ? ` S3_${r.conn.n}_VELERO_PASSWORD was tried first and does not open it.`
+        : '';
     return {
-      source: known.candidate.source,
+      source,
       warning:
-        known.candidate.source === 'velero-default'
-          ? `Opened with Velero's built-in default password ("${VELERO_DEFAULT_PASSWORD}"): anyone who can read ` +
-            `this bucket can decrypt these backups. Give Velero a password of its own (secret ` +
-            `velero-repo-credentials) and change it on existing repositories.${rejectedEnv}`
-          : null,
+        `${how} ("${VELERO_DEFAULT_PASSWORD}"): anyone who can read this bucket can decrypt these backups. ` +
+        `${fix}${rejectedEnv}`,
     };
   }
 

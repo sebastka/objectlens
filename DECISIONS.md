@@ -332,7 +332,8 @@ Copied from MailWatch:
   default** (`static-passw0rd`), as you asked, then the UI. The first that opens the
   repository is remembered. Opening with the default shows a **warning**: anyone who can read
   the bucket can decrypt those backups; it also says when `S3_n_VELERO_PASSWORD` was tried and
-  rejected. On your cluster the configured `S3_4_VELERO_PASSWORD` is rejected and the default
+  rejected. The same warning shows when the default is what opened it by another way:
+  `S3_n_VELERO_PASSWORD` (or `S3_n_KOPIA_PASSWORD`) set to it, or typed in the UI. On your cluster the configured `S3_4_VELERO_PASSWORD` is rejected and the default
   opens the repositories I tried (deluge, paperless, syncthing): worth changing (Velero's
   repository password applies to new repositories; existing ones need
   `kopia repository change-password`).
