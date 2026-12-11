@@ -2,10 +2,17 @@
 version: 2
 # Pulling Docker Hardened Images needs a Docker Hub account. Dependabot cannot read Actions
 # secrets or variables, so DHI_USERNAME and DHI_TOKEN are both Dependabot *secrets* here.
+# The same account is used for Docker Hub itself (kopia/kopia): anonymously, Dependabot's
+# lookup of the image's many tags fails with private_source_authentication_failure.
 registries:
   dhi:
     type: docker-registry
     url: dhi.io
+    username: ${{secrets.DHI_USERNAME}}
+    password: ${{secrets.DHI_TOKEN}}
+  dockerhub:
+    type: docker-registry
+    url: registry.hub.docker.com
     username: ${{secrets.DHI_USERNAME}}
     password: ${{secrets.DHI_TOKEN}}
 
@@ -39,10 +46,15 @@ updates:
     commit-message:
       prefix: deps
 
-  # The digest-pinned runtime base image in the Dockerfile (dhi.io/node:26-alpine).
+  # The digest-pinned images in the Dockerfile: dhi.io/node:26-alpine[-dev] and kopia/kopia.
   - package-ecosystem: docker
     directory: /
-    registries: [dhi]
+    registries: [dhi, dockerhub]
+    # kopia also publishes date-tagged development builds (e.g. 20261110.0.231742), which
+    # would sort above the releases (0.23.1).
+    ignore:
+      - dependency-name: kopia/kopia
+        versions: ['>= 1000']
     schedule:
       interval: weekly
     cooldown:

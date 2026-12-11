@@ -383,18 +383,20 @@ describe('Velero backup location in S3', { skip }, () => {
     assert.equal(st2.passwordSource, 'velero-default');
     assert.match(st2.warning!, /S3_1_VELERO_PASSWORD was tried first/);
 
-    // The right configured password: no warning.
+    // The default, configured explicitly: still a warning.
     const right = appWith({ S3_1_VELERO_PASSWORD: VELERO_DEFAULT_PASSWORD });
     const st3 = await call<KopiaStatus>(right, 'GET', `/api/c/1/b/${bucket}/kopia/status?prefix=velero/kopia/app/`);
-    assert.deepEqual([st3.passwordSource, st3.warning], ['velero-env', null]);
+    assert.equal(st3.passwordSource, 'velero-env');
+    assert.match(st3.warning!, /S3_1_VELERO_PASSWORD is Velero's built-in default password/);
 
-    // A typed password takes precedence.
+    // A typed password takes precedence; the default typed in is still the default.
     await call(plain, 'POST', `/api/c/1/b/${bucket}/kopia/unlock`, {
       prefix: 'velero/kopia/app/',
       password: VELERO_DEFAULT_PASSWORD,
     });
     const st4 = await call<KopiaStatus>(plain, 'GET', `/api/c/1/b/${bucket}/kopia/status?prefix=velero/kopia/app/`);
-    assert.deepEqual([st4.passwordSource, st4.warning], ['ui', null]);
+    assert.equal(st4.passwordSource, 'ui');
+    assert.match(st4.warning!, /The password typed is Velero's built-in default password/);
   });
 
   test("a volume's files are read through its kopia snapshot", async () => {

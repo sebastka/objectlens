@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 #
 # Multi-stage build on Docker Hardened Images (pulling from dhi.io needs `docker login dhi.io`
 # with a Docker Hub account):
@@ -19,7 +19,8 @@
 # a read-only root filesystem, give it a tmpfs or a volume.
 #
 # ObjectLens has no login: publish the port on 127.0.0.1 only (see README).
-# Images are pinned by digest (multi-arch index); Dependabot keeps them up to date.
+# Images are pinned by digest (multi-arch index); Dependabot keeps them up to date, except the
+# BuildKit frontend on the first line (Dependabot ignores the syntax directive): bump it by hand.
 
 FROM --platform=$BUILDPLATFORM dhi.io/node:26-alpine-dev@sha256:d17376f42ae43fae1792e91f7e8490c9696a5c5309c99befd99648d03769db57 AS build
 WORKDIR /src
