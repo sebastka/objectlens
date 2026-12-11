@@ -165,6 +165,7 @@ describe('Velero backup location in S3', { skip }, () => {
   const access = process.env.TEST_S3_ACCESS_KEY ?? 'objectlens';
   const secret = process.env.TEST_S3_SECRET_KEY ?? 'objectlens-secret';
   const backupName = 'nightly-20261026030012';
+  const OWN_PASSWORD = '_own password #1';
   let work: string;
   let snapshotId: string;
 
@@ -223,12 +224,12 @@ describe('Velero backup location in S3', { skip }, () => {
     await mkdir(join(src, 'config'), { recursive: true });
     await writeFile(join(src, 'config', 'app.conf'), 'key = value\n');
     const url = new URL(endpoint!);
-    const kopia = (args: string[]) =>
+    const kopia = (args: string[], password = VELERO_DEFAULT_PASSWORD) =>
       run(kopiaBin, [...args, '--config-file', join(work, 'cli.config'), '--log-dir', join(work, 'cli-logs')], {
         env: {
           PATH: process.env.PATH,
           HOME: work,
-          KOPIA_PASSWORD: VELERO_DEFAULT_PASSWORD,
+          KOPIA_PASSWORD: password,
           KOPIA_CHECK_FOR_UPDATES: 'false',
           AWS_ACCESS_KEY_ID: access,
           AWS_SECRET_ACCESS_KEY: secret,
@@ -256,6 +257,26 @@ describe('Velero backup location in S3', { skip }, () => {
       snapshotId = (JSON.parse(stdout) as { id: string }).id;
     });
     await kopia(['repository', 'disconnect']);
+
+    // Another namespace's repository, created with a password of its own.
+    await kopia(
+      [
+        'repository',
+        'create',
+        's3',
+        '--bucket',
+        bucket,
+        '--prefix',
+        'velero/kopia/other/',
+        '--endpoint',
+        url.host,
+        ...(url.protocol === 'http:' ? ['--disable-tls'] : []),
+        '--cache-directory',
+        join(work, 'cli-cache-other'),
+      ],
+      OWN_PASSWORD,
+    );
+    await kopia(['repository', 'disconnect'], OWN_PASSWORD);
 
     // The backup's metadata, as Velero writes it.
     const dir = `velero/backups/${backupName}/`;
@@ -397,6 +418,24 @@ describe('Velero backup location in S3', { skip }, () => {
     const st4 = await call<KopiaStatus>(plain, 'GET', `/api/c/1/b/${bucket}/kopia/status?prefix=velero/kopia/app/`);
     assert.equal(st4.passwordSource, 'ui');
     assert.match(st4.warning!, /The password typed is Velero's built-in default password/);
+  });
+
+  test('a rejected configured password: the error says what was tried and what is unset', async () => {
+    const path = `/api/c/1/b/${bucket}/kopia/status?prefix=velero/kopia/other/`;
+    const st = await call<KopiaStatus>(appWith(), 'GET', path);
+    assert.equal(st.locked, true);
+    assert.match(st.error!, /Velero's default password does not open .* S3_1_VELERO_PASSWORD is not set/);
+
+    const st2 = await call<KopiaStatus>(appWith({ S3_1_KOPIA_PASSWORD: OWN_PASSWORD }), 'GET', path);
+    assert.equal(st2.locked, true);
+    assert.match(st2.error!, /S3_1_KOPIA_PASSWORD is not used for Velero's repositories/);
+
+    const st3 = await call<KopiaStatus>(appWith({ S3_1_VELERO_PASSWORD: 'not-it' }), 'GET', path);
+    assert.match(st3.error!, /S3_1_VELERO_PASSWORD and Velero's default password do not open/);
+
+    // Its own password, starting with "_", opens it without a warning.
+    const st4 = await call<KopiaStatus>(appWith({ S3_1_VELERO_PASSWORD: OWN_PASSWORD }), 'GET', path);
+    assert.deepEqual([st4.locked, st4.passwordSource, st4.warning], [false, 'velero-env', null]);
   });
 
   test("a volume's files are read through its kopia snapshot", async () => {

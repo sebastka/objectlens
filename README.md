@@ -85,6 +85,20 @@ Connections are numbered blocks, `S3_<n>_*`:
 Several connections to the same endpoint with different credentials are fine: each is shown
 with its own permissions.
 
+### Passwords and secrets in env files
+
+The tools that read `.env` files disagree on quotes and special characters:
+
+| Loader                                           | Quotes (`'…'`, `"…"`) | `#`                            | `$`                                          |
+| ------------------------------------------------ | --------------------- | ------------------------------ | -------------------------------------------- |
+| `npm start`, `npm run dev` (Node's `--env-file`) | stripped              | starts a comment unless quoted | kept                                         |
+| `docker run` / `podman run --env-file`           | **kept in the value** | kept                           | kept                                         |
+| Docker Compose (`env_file:`, `${VAR}`)           | stripped              | starts a comment after a space | **substituted** unless single-quoted or `$$` |
+
+A value that works with all of them is unquoted, with no `#`, `$`, spaces at either end or newlines. For anything else, put the secret in a file and use the `_FILE` variant (`S3_n_SECRET_ACCESS_KEY` has none: keep it plain). ObjectLens warns at startup when a secret starts and ends with the same quote, and logs which `S3_n_KOPIA_PASSWORD` and `S3_n_VELERO_PASSWORD` it received (never their values).
+
+With Docker Compose, a `.env` file next to `compose.yaml` only fills in `${VAR}` in the compose file: its variables reach the container only through `env_file: .env` or `environment:`.
+
 ## How things work
 
 - **Folders** are key prefixes ending in `/`. "New folder" creates an empty `folder/` marker
