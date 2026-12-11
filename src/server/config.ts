@@ -45,6 +45,8 @@ export interface Config {
     allowedHosts: string[];
   };
   connections: ConnectionConfig[];
+  /** Suspicious but valid settings, logged at startup (e.g. a password that kept its quotes). */
+  warnings: string[];
   limits: {
     /** Objects one copy, move or delete request handles at most. */
     bulk: number;
@@ -109,6 +111,20 @@ function secret(env: Env, name: string, errors: string[]): string | null {
   return direct ? direct : null;
 }
 
+/**
+ * Secrets set directly whose value starts and ends with the same quote: docker/podman run
+ * --env-file keep quotes as part of the value (Node's --env-file and Compose strip them).
+ */
+function quotedSecrets(env: Env, names: string[]): string[] {
+  return names
+    .filter((name) => /^(["'`]).*\1$/s.test(env[name] ?? '') && env[name]!.length >= 2)
+    .map(
+      (name) =>
+        `${name} starts and ends with a quote, which is part of the value. If the quotes come from an ` +
+        `env file read by docker/podman run --env-file, remove them there (that loader keeps them).`,
+    );
+}
+
 function list(env: Env, name: string): string[] {
   return (env[name] ?? '')
     .split(/[\s,]+/)
@@ -142,8 +158,14 @@ function numbers(env: Env, prefix: string): number[] {
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
-function connection(env: Env, n: number, errors: string[], ids: Set<string>): ConnectionConfig {
+function connection(env: Env, n: number, errors: string[], warnings: string[], ids: Set<string>): ConnectionConfig {
   const p = `S3_${n}_`;
+  warnings.push(
+    ...quotedSecrets(
+      env,
+      ['SECRET_ACCESS_KEY', 'SESSION_TOKEN', 'KOPIA_PASSWORD', 'VELERO_PASSWORD'].map((v) => p + v),
+    ),
+  );
   const endpoint = url(env, `${p}ENDPOINT`, errors);
   const id = str(env, `${p}ID`, String(n))!.toLowerCase();
   if (!ID_RE.test(id)) errors.push(`${p}ID must be lowercase letters, digits, "-" or "_", got "${id}"`);
@@ -189,8 +211,9 @@ function connection(env: Env, n: number, errors: string[], ids: Set<string>): Co
 
 export function loadConfig(env: Env = process.env): Config {
   const errors: string[] = [];
+  const warnings: string[] = [];
   const ids = new Set<string>();
-  const connections = numbers(env, 'S3').map((n) => connection(env, n, errors, ids));
+  const connections = numbers(env, 'S3').map((n) => connection(env, n, errors, warnings, ids));
 
   const cfg: Config = {
     http: {
@@ -199,6 +222,7 @@ export function loadConfig(env: Env = process.env): Config {
       allowedHosts: list(env, 'ALLOWED_HOSTS').map((h) => h.toLowerCase()),
     },
     connections,
+    warnings,
     limits: {
       bulk: int(env, 'BULK_LIMIT', 10_000, errors, 1),
       searchScan: int(env, 'SEARCH_SCAN_LIMIT', 100_000, errors, 1),

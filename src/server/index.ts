@@ -24,6 +24,13 @@ const server = serve({ fetch: app.fetch, hostname: cfg.http.host, port: cfg.http
 // (Node's default of 5 minutes would cut large transfers).
 server.requestTimeout = 0;
 
+for (const w of cfg.warnings) console.warn(w);
+// Which kopia passwords reached the process (names only): a variable that was never passed to
+// the container would otherwise only show as a rejected password in the UI.
+for (const c of cfg.connections) {
+  const set = [c.kopiaPassword && 'KOPIA_PASSWORD', c.veleroPassword && 'VELERO_PASSWORD'].filter(Boolean);
+  if (set.length) console.log(`${c.name}: ${set.map((v) => `S3_${c.n}_${v}`).join(' and ')} set`);
+}
 if (!cfg.connections.length) console.warn('No S3 connection is configured; set S3_1_ENDPOINT etc. (see .env.example).');
 if (!isLoopback(cfg.http.host)) {
   console.warn(

@@ -615,10 +615,23 @@ export class Kopia {
         rejected.push(candidate.source);
       }
     }
-    throw new KopiaError(
-      'bad-password',
-      candidates.length > 1 ? 'None of the configured passwords opens this repository.' : 'The password is wrong.',
-    );
+    const message = this.rejectedMessage(r);
+    // Server-side too: a variable that never reached the process is otherwise invisible.
+    console.warn(`kopia: ${r.conn.name}, s3://${r.bucket}/${r.prefix}: ${message}`);
+    throw new KopiaError('bad-password', message);
+  }
+
+  /** Which configured passwords were tried (none of them opened the repository), and which are unset. */
+  private rejectedMessage(r: Repo): string {
+    const p = `S3_${r.conn.n}_`;
+    if (!this.veleroRepos.has(r.key)) return `${p}KOPIA_PASSWORD does not open this repository.`;
+    const notes = [
+      r.conn.veleroPassword
+        ? `${p}VELERO_PASSWORD and Velero's default password do not open this Velero repository.`
+        : `Velero's default password does not open this Velero repository, and ${p}VELERO_PASSWORD is not set.`,
+      ...(r.conn.kopiaPassword ? [`${p}KOPIA_PASSWORD is not used for Velero's repositories.`] : []),
+    ];
+    return notes.join(' ');
   }
 
   /** Where the working password came from, and what the user should know about it. */

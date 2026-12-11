@@ -72,3 +72,20 @@ test('a profile excludes static keys', () => {
 test('share links never outlive SigV4 (7 days)', () => {
   assert.equal(loadConfig({ SHARE_MAX_HOURS: '1000' }).limits.shareMaxHours, 168);
 });
+
+test('passwords are kept verbatim; quoted ones are flagged, not changed', () => {
+  const cfg = loadConfig({
+    S3_1_ENDPOINT: 'http://127.0.0.1:9000',
+    S3_1_ACCESS_KEY_ID: 'k',
+    S3_1_SECRET_ACCESS_KEY: '"s"',
+    S3_1_KOPIA_PASSWORD: '_ a#b$c ',
+    S3_1_VELERO_PASSWORD: "'_x'",
+  });
+  const c = cfg.connections[0]!;
+  assert.equal(c.kopiaPassword, '_ a#b$c ');
+  assert.equal(c.veleroPassword, "'_x'");
+  assert.equal(cfg.warnings.length, 2, cfg.warnings.join('\n'));
+  assert.ok(cfg.warnings.some((w) => w.startsWith('S3_1_SECRET_ACCESS_KEY ')));
+  assert.ok(cfg.warnings.some((w) => w.startsWith('S3_1_VELERO_PASSWORD ')));
+  assert.deepEqual(loadConfig({ S3_1_KOPIA_PASSWORD: '"', S3_2_KOPIA_PASSWORD: '"a\'' }).warnings, []);
+});
