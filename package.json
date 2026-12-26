@@ -28,7 +28,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
     "@aws-sdk/lib-storage": "^3.1194.0",
-    "@aws-sdk/s3-request-presigner": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1194.0",
     "@hono/node-server": "^2.1.13",
     "@smithy/node-http-handler": "^4.14.2",
     "hono": "^4.13.28",
